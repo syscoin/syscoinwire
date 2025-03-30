@@ -102,8 +102,11 @@ func TestSyscoinBurnToEthereumType_SerializeDeserialize(t *testing.T) {
 }
 func TestAssetType_SerializeDeserialize(t *testing.T) {
     original := AssetType{
-        Symbol:    []byte("SYS"),
-        Precision: 8,
+        Contract:    randomBytes(MAX_GUID_LENGTH), // ETH address 20 bytes
+        Symbol:      []byte("SYSCOIN"),
+        TotalSupply: 1000000000,
+        MaxSupply:   21000000000,
+        Precision:   8,
     }
 
     var buf bytes.Buffer
@@ -116,7 +119,23 @@ func TestAssetType_SerializeDeserialize(t *testing.T) {
         t.Fatalf("Deserialize failed: %v", err)
     }
 
-    if !bytes.Equal(original.Symbol, deserialized.Symbol) || original.Precision != deserialized.Precision {
-        t.Errorf("Mismatch after deserialize. Got %+v, want %+v", deserialized, original)
+    if !bytes.Equal(original.Contract, deserialized.Contract) {
+        t.Errorf("Contract mismatch. Got %x, want %x", deserialized.Contract, original.Contract)
+    }
+
+    if !bytes.Equal(original.Symbol, deserialized.Symbol) {
+        t.Errorf("Symbol mismatch. Got %s, want %s", deserialized.Symbol, original.Symbol)
+    }
+
+    if original.TotalSupply != deserialized.TotalSupply {
+        t.Errorf("TotalSupply mismatch. Got %d, want %d", deserialized.TotalSupply, original.TotalSupply)
+    }
+
+    if original.MaxSupply != deserialized.MaxSupply {
+        t.Errorf("MaxSupply mismatch. Got %d, want %d", deserialized.MaxSupply, original.MaxSupply)
+    }
+
+    if original.Precision != deserialized.Precision {
+        t.Errorf("Precision mismatch. Got %d, want %d", deserialized.Precision, original.Precision)
     }
 }

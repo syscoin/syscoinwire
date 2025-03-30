@@ -351,13 +351,29 @@ func (a *SyscoinBurnToEthereumType) Serialize(w io.Writer) error {
 }
 
 func (a *AssetType) Serialize(w io.Writer) error {
-    // Serialize Symbol
-    if err := wire.WriteVarBytes(w, 0, a.Symbol); err != nil {
+    var err error
+
+    if _, err = w.Write(a.Contract); err != nil {
+        return err
+    }
+
+    // Serialize Symbol with length prefix
+    if err = wire.WriteVarBytes(w, 0, a.Symbol); err != nil {
+        return err
+    }
+
+    // Serialize TotalSupply
+    if err = binarySerializer.PutUint64(w, binary.LittleEndian, uint64(a.TotalSupply)); err != nil {
+        return err
+    }
+
+    // Serialize MaxSupply
+    if err = binarySerializer.PutUint64(w, binary.LittleEndian, uint64(a.MaxSupply)); err != nil {
         return err
     }
 
     // Serialize Precision
-    if err := binarySerializer.PutUint8(w, a.Precision); err != nil {
+    if err = binarySerializer.PutUint8(w, a.Precision); err != nil {
         return err
     }
 
@@ -367,11 +383,31 @@ func (a *AssetType) Serialize(w io.Writer) error {
 func (a *AssetType) Deserialize(r io.Reader) error {
     var err error
 
+    // Deserialize Contract
+    a.Contract = make([]byte, MAX_GUID_LENGTH)
+    if _, err = io.ReadFull(r, a.Contract); err != nil {
+        return err
+    }
+
     // Deserialize Symbol
     a.Symbol, err = wire.ReadVarBytes(r, 0, MAX_GUID_LENGTH, "Symbol")
     if err != nil {
         return err
     }
+
+    // Deserialize TotalSupply
+    totalSupply, err := binarySerializer.Uint64(r, binary.LittleEndian)
+    if err != nil {
+        return err
+    }
+    a.TotalSupply = int64(totalSupply)
+
+    // Deserialize MaxSupply
+    maxSupply, err := binarySerializer.Uint64(r, binary.LittleEndian)
+    if err != nil {
+        return err
+    }
+    a.MaxSupply = int64(maxSupply)
 
     // Deserialize Precision
     a.Precision, err = binarySerializer.Uint8(r)
