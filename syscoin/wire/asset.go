@@ -353,7 +353,7 @@ func (a *SyscoinBurnToEthereumType) Serialize(w io.Writer) error {
 func (a *AssetType) Serialize(w io.Writer) error {
     var err error
 
-    if _, err = w.Write(a.Contract); err != nil {
+    if err = wire.WriteVarBytes(w, 0, a.Contract); err != nil {
         return err
     }
 
@@ -383,9 +383,9 @@ func (a *AssetType) Serialize(w io.Writer) error {
 func (a *AssetType) Deserialize(r io.Reader) error {
     var err error
 
-    // Deserialize Contract
-    a.Contract = make([]byte, MAX_GUID_LENGTH)
-    if _, err = io.ReadFull(r, a.Contract); err != nil {
+    // Deserialize contract
+    a.Contract, err = wire.ReadVarBytes(r, 0, MAX_GUID_LENGTH, "Contract")
+    if err != nil {
         return err
     }
 
