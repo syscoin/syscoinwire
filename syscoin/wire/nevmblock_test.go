@@ -13,7 +13,6 @@ func randomBytes(n int) []byte {
 	return b
 }
 
-
 func TestNEVMBlockWire_SerializeDeserialize(t *testing.T) {
 	original := NEVMBlockWire{
 		NEVMBlockHash: randomBytes(HASH_SIZE),
@@ -25,6 +24,7 @@ func TestNEVMBlockWire_SerializeDeserialize(t *testing.T) {
 			randomBytes(HASH_SIZE),
 			randomBytes(HASH_SIZE),
 		},
+		BTCPrevHash: randomBytes(HASH_SIZE),
 		Diff: NEVMAddressDiff{
 			AddedMNNEVM: []NEVMAddressEntry{
 				{Address: randomBytes(HASH_SIZE), CollateralHeight: 0},
@@ -57,7 +57,7 @@ func TestNEVMDisconnectBlockWire_SerializeDeserialize(t *testing.T) {
 	original := NEVMDisconnectBlockWire{
 		SYSBlockHash: randomBytes(HASH_SIZE),
 		Diff: NEVMAddressDiff{
-			AddedMNNEVM: []NEVMAddressEntry{{Address: randomBytes(HASH_SIZE), CollateralHeight: 123456}},
+			AddedMNNEVM:   []NEVMAddressEntry{{Address: randomBytes(HASH_SIZE), CollateralHeight: 123456}},
 			UpdatedMNNEVM: []NEVMAddressUpdateEntry{{OldAddress: randomBytes(HASH_SIZE), NewAddress: randomBytes(HASH_SIZE), CollateralHeight: 654321}},
 			RemovedMNNEVM: []NEVMRemoveEntry{{Address: randomBytes(HASH_SIZE)}},
 		},

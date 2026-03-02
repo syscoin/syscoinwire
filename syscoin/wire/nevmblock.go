@@ -43,6 +43,9 @@ type NEVMBlockWire struct {
     SYSBlockHash  []byte
     VersionHashes [][]byte
     Diff          NEVMAddressDiff
+    // BTCPrevHash is the auxpow parent prev-block hash selected by Syscoin chainlocks (CL receipt).
+    // It is appended at the end of the wire payload.
+    BTCPrevHash   []byte
 }
 
 type NEVMDisconnectBlockWire struct {
@@ -270,6 +273,13 @@ func (a *NEVMBlockWire) Deserialize(r io.Reader) error {
         return err
     }
 
+    // Deserialize BTCPrevHash (fixed 32 bytes, trailing)
+    a.BTCPrevHash = make([]byte, HASH_SIZE)
+    _, err = io.ReadFull(r, a.BTCPrevHash)
+    if err != nil {
+        return err
+    }
+
     return nil
 }
 
@@ -314,6 +324,14 @@ func (a *NEVMBlockWire) Serialize(w io.Writer) error {
 
 	// Diff
 	if err = a.Diff.Serialize(w); err != nil {
+		return err
+	}
+
+	// BTCPrevHash (fixed 32 bytes, trailing)
+	if len(a.BTCPrevHash) == 0 {
+		a.BTCPrevHash = make([]byte, HASH_SIZE)
+	}
+	if _, err = w.Write(a.BTCPrevHash[:]); err != nil {
 		return err
 	}
 
