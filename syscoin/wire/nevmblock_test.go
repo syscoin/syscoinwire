@@ -3,6 +3,7 @@ package wire
 import (
 	"bytes"
 	"crypto/rand"
+	"io"
 	"reflect"
 	"testing"
 )
@@ -75,5 +76,32 @@ func TestNEVMDisconnectBlockWire_SerializeDeserialize(t *testing.T) {
 
 	if !reflect.DeepEqual(original, deserialized) {
 		t.Errorf("Mismatch after deserialize. Got %+v, want %+v", deserialized, original)
+	}
+}
+
+func TestNEVMShortStreamLeavesDiffUnchanged(t *testing.T) {
+	original := NEVMAddressDiff{RemovedMNNEVM: []NEVMRemoveEntry{{Address: []byte{1}}}}
+	for _, data := range [][]byte{{1}, {0, 1}, {0, 0, 1}} {
+		for _, reader := range []io.Reader{bytes.NewReader(data), io.LimitReader(bytes.NewReader(data), int64(len(data)))} {
+			diff := original
+			if err := diff.Deserialize(reader); err == nil || !reflect.DeepEqual(diff, original) {
+				t.Fatalf("short stream changed address diff: %v, %v", diff, err)
+			}
+		}
+	}
+}
+
+func TestNEVMBlockDataStream(t *testing.T) {
+	for _, data := range [][]byte{{0}, {3, 1, 2, 3}, {3, 1, 2}} {
+		for _, reader := range []io.Reader{bytes.NewReader(data), io.LimitReader(bytes.NewReader(data), int64(len(data)))} {
+			got, err := readNEVMBlockData(reader)
+			if int(data[0]) != len(data)-1 {
+				if err == nil {
+					t.Fatal("truncated data accepted")
+				}
+			} else if err != nil || !bytes.Equal(got, data[1:]) {
+				t.Fatalf("data %x: got %x, %v", data, got, err)
+			}
+		}
 	}
 }
