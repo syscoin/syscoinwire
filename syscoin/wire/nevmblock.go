@@ -5,7 +5,10 @@
 package wire
 
 import (
+    "bytes"
+    "fmt"
     "io"
+
     "github.com/btcsuite/btcd/wire"
 )
 const (
@@ -129,49 +132,72 @@ func (a *NEVMRemoveEntry) Serialize(w io.Writer) error {
     return nil
 }
 
+// Core bounds CompactSize values at 32 Mi. Check the minimum encoding
+// against a framed reader, and grow the slice only as elements arrive.
+func readNEVMVector[T any](r io.Reader, minBytes uint64, read func(*T, io.Reader) error) ([]T, error) {
+	count, err := wire.ReadVarInt(r, 0)
+	if err != nil {
+		return nil, err
+	}
+	if count > 0x02000000 {
+		return nil, fmt.Errorf("NEVM vector count %d exceeds CompactSize limit", count)
+	}
+	if frame, ok := r.(interface{ Len() int }); ok && count > uint64(frame.Len())/minBytes {
+		return nil, io.ErrUnexpectedEOF
+	}
+	entries := make([]T, 0, min(count, 64))
+	for i := uint64(0); i < count; i++ {
+		var entry T
+		if err := read(&entry, r); err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	return entries, nil
+}
+
+func readNEVMBlockData(r io.Reader) ([]byte, error) {
+	size, err := wire.ReadVarInt(r, 0)
+	if err != nil {
+		return nil, err
+	}
+	if size > MAX_NEVM_BLOCK_SIZE {
+		return nil, fmt.Errorf("NEVM block size %d exceeds maximum", size)
+	}
+	if frame, ok := r.(interface{ Len() int }); ok {
+		if size > uint64(frame.Len()) {
+			return nil, io.ErrUnexpectedEOF
+		}
+		data := make([]byte, size)
+		_, err = io.ReadFull(r, data)
+		return data, err
+	}
+	if size == 0 {
+		return []byte{}, nil
+	}
+	var data bytes.Buffer
+	if _, err = io.CopyN(&data, r, int64(size)); err != nil {
+		return nil, err
+	}
+	return data.Bytes(), nil
+}
+
 func (d *NEVMAddressDiff) Deserialize(r io.Reader) error {
-    var err error
-
-    // Deserialize AddedMNNEVM
-    numAdded, err := wire.ReadVarInt(r, 0)
-    if err != nil {
-        return err
-    }
-    d.AddedMNNEVM = make([]NEVMAddressEntry, numAdded)
-    for i := range d.AddedMNNEVM {
-        err = d.AddedMNNEVM[i].Deserialize(r)
-        if err != nil {
-            return err
-        }
-    }
-
-    // Deserialize UpdatedMNNEVM
-    numUpdated, err := wire.ReadVarInt(r, 0)
-    if err != nil {
-        return err
-    }
-    d.UpdatedMNNEVM = make([]NEVMAddressUpdateEntry, numUpdated)
-    for i := range d.UpdatedMNNEVM {
-        err = d.UpdatedMNNEVM[i].Deserialize(r)
-        if err != nil {
-            return err
-        }
-    }
-
-    // Deserialize RemovedMNNEVM
-    numRemoved, err := wire.ReadVarInt(r, 0)
-    if err != nil {
-        return err
-    }
-    d.RemovedMNNEVM = make([]NEVMRemoveEntry, numRemoved)
-    for i := range d.RemovedMNNEVM {
-        err = d.RemovedMNNEVM[i].Deserialize(r)
-        if err != nil {
-            return err
-        }
-    }
-
-    return nil
+	// A variable-length address occupies at least its CompactSize prefix.
+	added, err := readNEVMVector(r, 5, (*NEVMAddressEntry).Deserialize)
+	if err != nil {
+		return err
+	}
+	updated, err := readNEVMVector(r, 6, (*NEVMAddressUpdateEntry).Deserialize)
+	if err != nil {
+		return err
+	}
+	removed, err := readNEVMVector(r, 1, (*NEVMRemoveEntry).Deserialize)
+	if err != nil {
+		return err
+	}
+	*d = NEVMAddressDiff{AddedMNNEVM: added, UpdatedMNNEVM: updated, RemovedMNNEVM: removed}
+	return nil
 }
 
 func (d *NEVMAddressDiff) Serialize(w io.Writer) error {
@@ -241,7 +267,7 @@ func (a *NEVMBlockWire) Deserialize(r io.Reader) error {
     }
 
     // Deserialize NEVMBlockData
-    a.NEVMBlockData, err = wire.ReadVarBytes(r, 0, MAX_NEVM_BLOCK_SIZE, "NEVMBlockData")
+    a.NEVMBlockData, err = readNEVMBlockData(r)
     if err != nil {
         return err
     }
@@ -254,16 +280,13 @@ func (a *NEVMBlockWire) Deserialize(r io.Reader) error {
     }
 
     // Deserialize VersionHashes
-    numVH, err := wire.ReadVarInt(r, 0)
+    a.VersionHashes, err = readNEVMVector(r, 1, func(hash *[]byte, r io.Reader) error {
+        data, err := wire.ReadVarBytes(r, 0, HASH_SIZE, "VersionHash")
+        *hash = data
+        return err
+    })
     if err != nil {
         return err
-    }
-    a.VersionHashes = make([][]byte, numVH)
-    for i := 0; i < int(numVH); i++ {
-        a.VersionHashes[i], err = wire.ReadVarBytes(r, 0, HASH_SIZE, "VersionHash")
-        if err != nil {
-            return err
-        }
     }
 
     // Deserialize Diff
